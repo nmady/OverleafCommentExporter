@@ -35,8 +35,10 @@ The add-on package is assembled from:
 
 The build in question is the upstream project with three changes:
 
-- `manifest.json`: `"scripting"` was added to `permissions`, and the version
-  was raised so the build can be signed separately from the upstream listing.
+- `manifest.json`: `"scripting"` was added to `permissions`, the version was
+  raised so the build can be signed separately from the upstream listing, and
+  `gecko_android.strict_min_version` was set to `142.0` because
+  `data_collection_permissions` is only supported from Firefox for Android 142.
 - `src/popup.ts`: added `probeContentScript()`, `ensureContentScript()` and
   `getTabUrl()`. The popup probes the tab and injects `dist/content.js` via
   `chrome.scripting.executeScript` when the content script is not reachable,
