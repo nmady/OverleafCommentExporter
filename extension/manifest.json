@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Export Overleaf review comments as CSV or XLSX.",
   "homepage_url": "https://github.com/nmady/OverleafCommentExporter",
-  "permissions": ["activeTab"],
+  "permissions": ["activeTab", "scripting"],
   "host_permissions": ["https://www.overleaf.com/*"],
   "icons": {
     "16": "icons/icon-16.png",
