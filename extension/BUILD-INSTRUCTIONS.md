@@ -33,12 +33,17 @@ The add-on package is assembled from:
 
 ## Functional change relative to the upstream project
 
-The build in question is the upstream project with two changes:
+The build in question is the upstream project with three changes:
 
-- `manifest.json`: `"scripting"` was added to `permissions`.
-- `src/popup.ts`: added `probeContentScript()` and `ensureContentScript()`,
-  which inject `dist/content.js` via `chrome.scripting.executeScript` when the
-  content script is not reachable, and `fetchCommentRows()` now awaits that
-  helper before sending the extraction request.
+- `manifest.json`: `"scripting"` was added to `permissions`, and the version
+  was raised so the build can be signed separately from the upstream listing.
+- `src/popup.ts`: added `probeContentScript()`, `ensureContentScript()` and
+  `getTabUrl()`. The popup probes the tab and injects `dist/content.js` via
+  `chrome.scripting.executeScript` when the content script is not reachable,
+  and skips the injection with a clear message when the active tab is not on
+  www.overleaf.com.
+- `src/content.ts`: the `chrome.runtime.onMessage` listener is registered
+  behind a flag on the page's global object, so a fallback injection cannot
+  register the listener twice. The extraction code itself is unchanged.
 
 No other files were changed.
