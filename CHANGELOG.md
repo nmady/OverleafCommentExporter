@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- The popup no longer fails with "Could not establish connection. Receiving end does not exist." when the content script is not running in the active tab; the content script is now injected on demand before extraction.
+
 ## [0.1.0] - 2026-05-29
 
 ### Added
