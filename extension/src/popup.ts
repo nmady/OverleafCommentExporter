@@ -247,13 +247,9 @@ type ExtractResponse = {
 function probeContentScript(tabId: number): Promise<boolean> {
   return new Promise((resolve) => {
     chrome.tabs.sendMessage(tabId, { action: "ping" }, () => {
-      if (chrome.runtime.lastError) {
-        // Read the error to prevent it being logged as an unhandled check failure.
-        void chrome.runtime.lastError.message;
-        resolve(false);
-        return;
-      }
-      resolve(true);
+      // No listener in the tab sets lastError; a listener that ignores "ping"
+      // closes the channel without a response. Both mean the tab is not ready.
+      resolve(!chrome.runtime.lastError);
     });
   });
 }
@@ -282,26 +278,24 @@ async function ensureContentScript(tabId: number): Promise<boolean> {
       files: ["dist/content.js"]
     });
   } catch (error) {
-    console.warn("ensureContentScript: on-demand injection failed", error);
+    console.warn("ensureContentScript: on-demand injection failed", { error: String(error) });
     return false;
   }
 
   return probeContentScript(tabId);
 }
 
-function fetchCommentRows(
+async function fetchCommentRows(
   tabId: number
 ): Promise<{ rows: CommentRow[]; errors: string[] } | { error: string }> {
-  return new Promise(async (resolve) => {
-    const ready = await ensureContentScript(tabId);
-    if (!ready) {
-      resolve({
-        error:
-          "Could not reach the Overleaf page. Make sure the active tab shows an Overleaf project, then reload the tab (F5) and try again."
-      });
-      return;
-    }
+  if (!(await ensureContentScript(tabId))) {
+    return {
+      error:
+        "Could not reach the Overleaf page. Make sure the active tab shows an Overleaf project, then reload the tab (F5) and try again."
+    };
+  }
 
+  return new Promise((resolve) => {
     chrome.tabs.sendMessage(tabId, { action: "extract-comments" }, (response: ExtractResponse) => {
       if (chrome.runtime.lastError) {
         resolve({ error: chrome.runtime.lastError.message ?? "Cannot access this tab. Open an Overleaf project tab first." });
