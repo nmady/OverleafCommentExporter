@@ -254,6 +254,18 @@ function probeContentScript(tabId: number): Promise<boolean> {
   });
 }
 
+/** Tabs outside Overleaf cannot run the content script, so injection is skipped. */
+const OVERLEAF_ORIGIN = "https://www.overleaf.com/";
+
+/**
+ * Reads the active tab's URL. activeTab grants this once the popup is open; if the
+ * URL stays unavailable, the injection attempt decides whether the tab is usable.
+ */
+async function getTabUrl(tabId: number): Promise<string | undefined> {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  return tab?.url;
+}
+
 /**
  * Ensures the content script is running in the tab. In Firefox MV3, host
  * permissions are user-granted and the manifest content script may never have
@@ -288,6 +300,13 @@ async function ensureContentScript(tabId: number): Promise<boolean> {
 async function fetchCommentRows(
   tabId: number
 ): Promise<{ rows: CommentRow[]; errors: string[] } | { error: string }> {
+  const tabUrl = await getTabUrl(tabId);
+  if (tabUrl !== undefined && !tabUrl.startsWith(OVERLEAF_ORIGIN)) {
+    return {
+      error: "This tab is not an Overleaf project. Open a project on www.overleaf.com and try again."
+    };
+  }
+
   if (!(await ensureContentScript(tabId))) {
     return {
       error:
