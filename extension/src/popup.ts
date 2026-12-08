@@ -240,9 +240,80 @@ type ExtractResponse = {
   error?: string;
 };
 
-function fetchCommentRows(
+/**
+ * Checks whether the content script is listening in the given tab.
+ * Uses a ping message: if no listener exists, chrome.runtime.lastError is set.
+ */
+function probeContentScript(tabId: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    chrome.tabs.sendMessage(tabId, { action: "ping" }, () => {
+      // No listener in the tab sets lastError; a listener that ignores "ping"
+      // closes the channel without a response. Both mean the tab is not ready.
+      resolve(!chrome.runtime.lastError);
+    });
+  });
+}
+
+/** Tabs outside Overleaf cannot run the content script, so injection is skipped. */
+const OVERLEAF_ORIGIN = "https://www.overleaf.com/";
+
+/**
+ * Reads the active tab's URL. activeTab grants this once the popup is open; if the
+ * URL stays unavailable, the injection attempt decides whether the tab is usable.
+ */
+async function getTabUrl(tabId: number): Promise<string | undefined> {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  return tab?.url;
+}
+
+/**
+ * Ensures the content script is running in the tab. In Firefox MV3, host
+ * permissions are user-granted and the manifest content script may never have
+ * been injected (e.g. permission not granted, or the tab was opened before
+ * the permission was given). activeTab is granted when the popup opens, so we
+ * can inject the content script on demand as a fallback.
+ */
+async function ensureContentScript(tabId: number): Promise<boolean> {
+  if (await probeContentScript(tabId)) {
+    return true;
+  }
+
+  // Give a mid-injection script a moment to finish registering its listener.
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  if (await probeContentScript(tabId)) {
+    return true;
+  }
+
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ["dist/content.js"]
+    });
+  } catch (error) {
+    console.warn("ensureContentScript: on-demand injection failed", { error: String(error) });
+    return false;
+  }
+
+  return probeContentScript(tabId);
+}
+
+async function fetchCommentRows(
   tabId: number
 ): Promise<{ rows: CommentRow[]; errors: string[] } | { error: string }> {
+  const tabUrl = await getTabUrl(tabId);
+  if (tabUrl !== undefined && !tabUrl.startsWith(OVERLEAF_ORIGIN)) {
+    return {
+      error: "This tab is not an Overleaf project. Open a project on www.overleaf.com and try again."
+    };
+  }
+
+  if (!(await ensureContentScript(tabId))) {
+    return {
+      error:
+        "Could not reach the Overleaf page. Make sure the active tab shows an Overleaf project, then reload the tab (F5) and try again."
+    };
+  }
+
   return new Promise((resolve) => {
     chrome.tabs.sendMessage(tabId, { action: "extract-comments" }, (response: ExtractResponse) => {
       if (chrome.runtime.lastError) {

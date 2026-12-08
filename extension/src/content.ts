@@ -2499,29 +2499,42 @@ async function extractComments(): Promise<ExtractCommentsResult> {
   };
 }
 
-chrome.runtime.onMessage.addListener((
-  message: ExtractCommentsRequest,
-  _sender: chrome.runtime.MessageSender,
-  sendResponse: (response: ExtractCommentsResponse) => void
-) => {
-  if (message?.action !== "extract-comments") {
-    return;
-  }
+/**
+ * The popup injects this script on demand when the manifest content script is
+ * not running. If both end up running, registering the listener twice would run
+ * the extraction twice and respond twice, so the registration is guarded by a
+ * flag on the page's global object, which survives a re-injection.
+ */
+const CONTENT_SCRIPT_LISTENER_FLAG = "__overleafCommentExporterListenerRegistered";
+const pageGlobal = globalThis as unknown as Record<string, unknown>;
 
-  extractComments()
-    .then((result) => {
-      sendResponse({
-        ok: true,
-        rows: result.rows,
-        editorFullText: result.editorFullText,
-        editorTextSource: result.editorTextSource,
-        editorTextLen: result.editorTextLen,
-        errors: result.errors
+if (!pageGlobal[CONTENT_SCRIPT_LISTENER_FLAG]) {
+  pageGlobal[CONTENT_SCRIPT_LISTENER_FLAG] = true;
+
+  chrome.runtime.onMessage.addListener((
+    message: ExtractCommentsRequest,
+    _sender: chrome.runtime.MessageSender,
+    sendResponse: (response: ExtractCommentsResponse) => void
+  ) => {
+    if (message?.action !== "extract-comments") {
+      return;
+    }
+
+    extractComments()
+      .then((result) => {
+        sendResponse({
+          ok: true,
+          rows: result.rows,
+          editorFullText: result.editorFullText,
+          editorTextSource: result.editorTextSource,
+          editorTextLen: result.editorTextLen,
+          errors: result.errors
+        });
+      })
+      .catch((error) => {
+        sendResponse({ ok: false, error: String(error) });
       });
-    })
-    .catch((error) => {
-      sendResponse({ ok: false, error: String(error) });
-    });
 
-  return true;
-});
+    return true;
+  });
+}
